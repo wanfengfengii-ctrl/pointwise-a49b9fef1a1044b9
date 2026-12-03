@@ -14,8 +14,10 @@ _WRITES = {
     '/beat': ('session_id', 'beat'),
     '/release': ('session_id', 'touch_id'),
     '/close': ('session_id',),
+    '/duet': ('request_id', 'left', 'right'),
 }
-_READS = {'/status': 'change_id', '/report': 'report_id'}
+_READS = {'/status': 'change_id', '/report': 'report_id', '/duet': 'duet_id'}
+_OPERATIONS = {('/duet', 'POST'): 'duet_open', ('/duet', 'GET'): 'duet_get'}
 
 
 class RehearsalHandler(BaseHTTPRequestHandler):
@@ -76,7 +78,8 @@ class RehearsalHandler(BaseHTTPRequestHandler):
             self._reply(error.status, {'error': {'code': error.code, 'message': str(error)}})
             return
 
-        operation = getattr(self.server.service, url.path[1:])
+        operation_name = _OPERATIONS.get((url.path, method), url.path[1:])
+        operation = getattr(self.server.service, operation_name)
         try:
             result = operation(**params)
         except BusinessError as error:

@@ -66,3 +66,18 @@ CREATE TABLE IF NOT EXISTS reports (
     session_id INTEGER NOT NULL UNIQUE REFERENCES sessions,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS duets (
+    duet_id INTEGER PRIMARY KEY,
+    request_id INTEGER NOT NULL UNIQUE,
+    left_session_id INTEGER NOT NULL UNIQUE REFERENCES sessions,
+    right_session_id INTEGER NOT NULL UNIQUE REFERENCES sessions,
+    left_edition_id INTEGER NOT NULL REFERENCES editions,
+    right_edition_id INTEGER NOT NULL REFERENCES editions,
+    left_anchor INTEGER NOT NULL CHECK (left_anchor BETWEEN 1 AND 4),
+    right_anchor INTEGER NOT NULL CHECK (right_anchor BETWEEN 1 AND 4),
+    policy TEXT NOT NULL DEFAULT 'fixed' CHECK (policy IN ('fixed', 'adaptive')),
+    schedule TEXT NOT NULL,
+    request_params TEXT NOT NULL,
+    opening_response TEXT NOT NULL,
+    anchor_frame TEXT
+);

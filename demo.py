@@ -99,6 +99,150 @@ def play_case(client, original, candidate, release_when):
     return {'status': status['status'], 'beat_3': voice_bends(third['frame'])}, reported_attacks
 
 
+def _duet_beat_map(frame):
+    return {
+        f"{voice['session_id']}:{voice['note_id']}": [voice['channel'], voice['bend_cents']]
+        for voice in frame['voices']
+    }
+
+
+def run_duet_cases(client):
+    duet_examples = sample('duet.json')
+    request_ids = {'offset': 9101, 'impossible': 9102, 'diverging': 9103}
+    expectations = {
+        'offset': {
+            'anchor_beats': [2, 2],
+            'channels': {'1': 0, '2': 20},
+            'routes': {'L:P': [1, 0], 'R:Q': [1, 0], 'L:R': [2, 20]},
+        },
+        'diverging': {
+            'anchor_beats': [2, 2],
+            'channels': {'1': 0, '2': 20},
+            'routes': {'L:P': [1, 0], 'R:Q': [2, 20]},
+        },
+    }
+    for case_id in ('offset', 'impossible', 'diverging'):
+        group = duet_examples[case_id]
+        left_edition = client.post(
+            '/freeze', title=group['left']['title'], notes=group['left']['notes'],
+        )['edition_id']
+        right_edition = client.post(
+            '/freeze', title=group['right']['title'], notes=group['right']['notes'],
+        )['edition_id']
+        anchor_beats = group['anchor_beats']
+        seat_body = {
+            'request_id': request_ids[case_id],
+            'left': {'edition_id': left_edition, 'anchor_beat': anchor_beats['left']},
+            'right': {'edition_id': right_edition, 'anchor_beat': anchor_beats['right']},
+        }
+        evidence = {
+            'case_id': f'duet.{case_id}',
+            'input': {'left': group['left'], 'right': group['right'], 'anchor_beats': anchor_beats},
+        }
+
+        if case_id == 'impossible':
+            status, payload = client.call('/duet', body=seat_body)
+            assert status == 409 and payload['error']['code'] == 'duet_no_completion', (status, payload)
+            evidence['expected'] = {'open_status': 409, 'error_code': 'duet_no_completion'}
+            evidence['actual'] = {'status': status, 'error': payload['error']}
+            evidence['oracle'] = '对照拍共响须同时容纳 0、20、40 三种音分，两路通道无解，不开场不建席。'
+            print('POINTWISE_SCENARIO ' + json.dumps(evidence, ensure_ascii=False, sort_keys=True))
+            continue
+
+        opened = client.post('/duet', **seat_body)
+        replay = client.post('/duet', **seat_body)
+        assert replay == opened, (replay, opened)
+        conflict_body = dict(seat_body)
+        conflict_body['left'] = dict(seat_body['left'], anchor_beat=1)
+        conflict_status, conflict_payload = client.call('/duet', body=conflict_body)
+        assert conflict_status == 409 and conflict_payload['error']['code'] == 'duet_request_conflict'
+
+        first_left = None
+        if case_id == 'offset':
+            status, payload = client.call(
+                '/beat', body={'session_id': opened['left_session_id'], 'beat': 1},
+            )
+            assert status == 409 and payload['error']['code'] == 'duet_step_not_authorized'
+            untouched = client.get('/duet', duet_id=opened['duet_id'])
+            assert (untouched['left_beat'], untouched['right_beat']) == (0, 0)
+            first_left = {'status': status, 'error': payload['error'], 'beats_after': [0, 0]}
+
+        steps = []
+        while True:
+            view = client.get('/duet', duet_id=opened['duet_id'])
+            if view['finished']:
+                break
+            step = view['advanceable'][0]
+            response = client.post('/beat', session_id=step['session_id'], beat=step['beat'])
+            steps.append({
+                'session_id': step['session_id'], 'beat': step['beat'],
+                'combined_beats': [
+                    response['combined_frame']['left_beat'],
+                    response['combined_frame']['right_beat'],
+                ],
+                'combined_channels': response['combined_frame']['channels'],
+                'combined_voices': _duet_beat_map(response['combined_frame']),
+                'attacks': [{'note_id': a['note_id'], 'channel': a['channel']}
+                            for a in response['attacks']],
+                'stops': [{'note_id': s['note_id'], 'reason': s['reason']}
+                          for s in response['stops']],
+            })
+
+        final_view = client.get('/duet', duet_id=opened['duet_id'])
+        anchor = final_view['anchor']
+        assert anchor is not None
+        exp = expectations[case_id]
+        assert [anchor['left_beat'], anchor['right_beat']] == exp['anchor_beats']
+        assert anchor['channels'] == exp['channels'], (anchor['channels'], exp['channels'])
+        routes = {
+            f"{'L' if v['session_id'] == opened['left_session_id'] else 'R'}:{v['note_id']}":
+                [v['channel'], v['bend_cents']]
+            for v in anchor['voices']
+        }
+        assert routes == exp['routes'], (routes, exp['routes'])
+
+        left_receipt = client.post('/close', session_id=opened['left_session_id'])
+        right_receipt = client.post('/close', session_id=opened['right_session_id'])
+        left_report = client.get('/report', report_id=left_receipt['report_id'])
+        right_report = client.get('/report', report_id=right_receipt['report_id'])
+        attack_routes = {
+            'left': [(e['data']['note_id'], e['data']['channel'])
+                     for e in left_report['events'] if e['kind'] == 'attack'],
+            'right': [(e['data']['note_id'], e['data']['channel'])
+                      for e in right_report['events'] if e['kind'] == 'attack'],
+        }
+        evidence.update({
+            'expected': {
+                'opening': opened,
+                'first_left_beat': first_left,
+                'anchor_beats': exp['anchor_beats'],
+                'anchor_channels': exp['channels'],
+                'anchor_routes': exp['routes'],
+                'report_attacks': attack_routes,
+            },
+            'actual': {
+                'opening': opened,
+                'idempotent_replay_matches': replay == opened,
+                'changed_params_status': conflict_status,
+                'first_left_beat': first_left,
+                'schedule': final_view['schedule'],
+                'anchor': anchor,
+                'steps': steps,
+                'report_ids': [left_receipt['report_id'], right_receipt['report_id']],
+                'report_attacks': attack_routes,
+                'repeat_close_reports': [
+                    client.post('/close', session_id=opened['left_session_id'])['report_id'],
+                    client.post('/close', session_id=opened['right_session_id'])['report_id'],
+                ],
+            },
+            'code_paths': ['duet/planner.py', 'duet/runtime.py', 'desk/http.py',
+                           'play/cutover.py', 'review/closing.py'],
+            'oracle': '联合规划固定各原触键通道并搜索错拍 interleaving；对照帧取两席同处指定拍的首次合成帧，'
+                      '之后各席沿原 /beat 走到自然止音，再取原样式复盘。',
+        })
+        print('POINTWISE_SCENARIO ' + json.dumps(evidence, ensure_ascii=False, sort_keys=True))
+
+
 def run():
     initial = sample('initial.json')
     replacements = sample('replacements.json')
@@ -129,6 +273,8 @@ def run():
                     'oracle': '手算第 3 拍各声部所需弯音，保留未停 P 的通道 1；按实际起音版号核对复盘。',
                 }
                 print('POINTWISE_SCENARIO ' + json.dumps(evidence, ensure_ascii=False, sort_keys=True))
+
+            run_duet_cases(client)
 
 
 if __name__ == '__main__':

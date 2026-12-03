@@ -34,3 +34,14 @@ python3 -B demo.py
 `frame.channels` 按通道号列出实际弯音，`frame.voices` 逐一列出当前发声的原触键、谱号、通道和实出音分。空拍也返回音帧。换谱只在指定拍正式裁决。该拍自然到止与此前已提交的放键先计入实际占用。仍响的旧音保留真实通道和原版逐拍弯音。新谱只采用起拍在边界及以后的条目。有合法完整分配时从该拍采用新版，无解时继续原谱。显式放键记在最近已播的拍位，顺序排在该拍已提交输出之后。放键释放后续占用，先前音帧及正式裁决保持原样。同场同一未来拍可登记一个换谱申请。
 
 错误体为 `{"error": {"code": "…", "message": "…"}}`。格式、字段或谱面无效返回 400。未知冻结谱、场次、申请和报告返回 404。初谱不可播、过拍申请、同拍重复申请、越拍、无效原触键、关场后写操作和未播毕关场返回 409。目标谱在实际拍界无解时，合法推进仍成功返回当拍原谱实奏及 `rejected` 裁决。关场要求无在奏声部、无待播起音及无待处理的换谱。报告保存原实际输出，复领可跨服务进程。
+
+## 双席错拍联场
+
+`DUET.md` 是联场的完整契约，`examples/duet.json` 提供 `offset`、`impossible`、`diverging` 三组可直接冻结的样例。联场以两份冻结谱和各席 `anchor_beat` 开办：
+
+- `POST /duet`（体含 `request_id`、`left`、`right`，每席为 `{edition_id, anchor_beat}`）成功返回 `duet_id`、`left_session_id`、`right_session_id`；服务端联合规划各原触键的固定通道与一条错拍推进全程（`policy="fixed"`，`schedule` 为开办时的完整安排）。无可完课走法返回 409 且不建联场或席场；同 `request_id` 同参复领原响应，改参返回 409。
+- `GET /duet?duet_id=…` 返回两席拍位、`finished`、当前 `advanceable`、`policy`、`schedule` 与固定对照原据 `anchor`；查询不推进。
+- 联场席仍走原 `POST /beat`（只接受当前可推进项内的本席下一拍），响应在原 `frame/attacks/stops/change`（`change` 恒为 `null`）之外另带 `duet_id` 与 `combined_frame`；合成帧合并两席最新实出音分，同通道此刻必须同音分。两席首次同在指定拍的合成帧固定为 `anchor`。越序或未放行返回 409 且不推进。
+- 联场席的 `/release`、`/change` 一律 409；任一席在双席自然奏毕前 `/close` 返回 409。奏毕后两席分别 `/close`、`/report` 取得本席原样式复盘，重复关场复领原报告号；重开同一库可查回 `anchor` 并按当时拍位续奏。
+
+`python3 -B demo.py` 除原有换谱对照外，会依次实跑三组联场样例并打印 `duet.offset`、`duet.impossible`、`duet.diverging` 的真实请求与核验结果；联场回归见 `python3 -B -m unittest tests.test_duet -v`。

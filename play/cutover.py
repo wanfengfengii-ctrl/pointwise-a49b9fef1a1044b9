@@ -70,11 +70,17 @@ def _schedule(notes, channels):
     return tuple(ScheduledNote(note, channel) for note, channel in zip(notes, channels, strict=True))
 
 
-def start_playback(db, session_id, edition: Edition) -> PlaybackState:
-    assignment = allocate_notes(edition.notes)
-    if assignment is None:
-        raise BusinessError(409, 'unplayable_score', 'initial edition cannot play on two channels')
-    state = PlaybackState(edition.edition_id, _schedule(edition.notes, assignment.channels))
+def start_playback(db, session_id, edition: Edition, channels=None) -> PlaybackState:
+    if channels is None:
+        assignment = allocate_notes(edition.notes)
+        if assignment is None:
+            raise BusinessError(409, 'unplayable_score', 'initial edition cannot play on two channels')
+        channel_tuple = assignment.channels
+    else:
+        channel_tuple = tuple(channels)
+        if len(channel_tuple) != len(edition.notes) or any(ch not in (1, 2) for ch in channel_tuple):
+            raise RuntimeError('planned channels must be one of 1, 2 per note')
+    state = PlaybackState(edition.edition_id, _schedule(edition.notes, channel_tuple))
     _save_state(db, session_id, state)
     return state
 
