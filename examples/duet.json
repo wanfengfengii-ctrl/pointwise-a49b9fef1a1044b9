@@ -1,0 +1,49 @@
+{
+  "offset": {
+    "left": {
+      "title": "甲席错拍谱",
+      "notes": [
+        {"note_id": "P", "start": 1, "end": 3, "bends": {"1": 0, "2": 0}},
+        {"note_id": "R", "start": 1, "end": 3, "bends": {"1": 20, "2": 20}}
+      ]
+    },
+    "right": {
+      "title": "乙席错拍谱",
+      "notes": [
+        {"note_id": "Q", "start": 1, "end": 3, "bends": {"1": 40, "2": 0}}
+      ]
+    },
+    "anchor_beats": {"left": 2, "right": 2}
+  },
+  "impossible": {
+    "left": {
+      "title": "甲席保留两路",
+      "notes": [
+        {"note_id": "P", "start": 1, "end": 3, "bends": {"1": 0, "2": 0}},
+        {"note_id": "R", "start": 1, "end": 3, "bends": {"1": 20, "2": 20}}
+      ]
+    },
+    "right": {
+      "title": "乙席两拍保留四十音分",
+      "notes": [
+        {"note_id": "Q", "start": 1, "end": 3, "bends": {"1": 40, "2": 40}}
+      ]
+    },
+    "anchor_beats": {"left": 2, "right": 2}
+  },
+  "diverging": {
+    "left": {
+      "title": "甲席同音后保持",
+      "notes": [
+        {"note_id": "P", "start": 1, "end": 3, "bends": {"1": 0, "2": 0}}
+      ]
+    },
+    "right": {
+      "title": "乙席同音后转弯",
+      "notes": [
+        {"note_id": "Q", "start": 1, "end": 3, "bends": {"1": 0, "2": 20}}
+      ]
+    },
+    "anchor_beats": {"left": 2, "right": 2}
+  }
+}

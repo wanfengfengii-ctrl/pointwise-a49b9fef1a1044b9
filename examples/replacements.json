@@ -1,0 +1,29 @@
+{
+  "compatible": {
+    "title": "候选谱 B",
+    "notes": [
+      {"note_id": "Q", "start": 2, "end": 4, "bends": {"2": 20, "3": -20}}
+    ]
+  },
+  "later_conflict": {
+    "title": "第三拍分歧",
+    "notes": [
+      {"note_id": "Q", "start": 2, "end": 4, "bends": {"2": 20, "3": -20}},
+      {"note_id": "R", "start": 3, "end": 4, "bends": {"3": 40}}
+    ]
+  },
+  "immediate_conflict": {
+    "title": "第二拍分歧",
+    "notes": [
+      {"note_id": "Q", "start": 2, "end": 4, "bends": {"2": -20, "3": -20}},
+      {"note_id": "R", "start": 2, "end": 4, "bends": {"2": 40, "3": 40}}
+    ]
+  },
+  "same_start": {
+    "title": "两条同起拍曲线",
+    "notes": [
+      {"note_id": "Q", "start": 2, "end": 4, "bends": {"2": 20, "3": -20}},
+      {"note_id": "R", "start": 2, "end": 4, "bends": {"2": 20, "3": 20}}
+    ]
+  }
+}
